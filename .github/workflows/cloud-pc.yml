@@ -1,32 +1,82 @@
+name: Cloud PC
+
+on:
+  workflow_dispatch:
+    inputs:
+      crd_command:
+        description: "Chrome Remote Desktop command"
+        required: true
+        type: string
+
+jobs:
+  cloud-pc:
+    runs-on: windows-2025
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Restore cloud_data cache
+        id: cache-restore
+        uses: actions/cache/restore@v4
+        with:
+          path: cloud_data
+          key: cloud-data-${{ github.ref_name }}
+
+      - name: First-time setup
+        if: steps.cache-restore.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "cloud_data\Apps", "cloud_data\Projects"
+
+      - name: Create Desktop shortcuts
+        shell: pwsh
+        run: |
+          $ws = New-Object -ComObject WScript.Shell
+          $s = $ws.CreateShortcut("$env:USERPROFILE\Desktop\cloud_data.lnk")
+          $s.TargetPath = "$PWD\cloud_data"
+          $s.Save()
+
+          $exe = Get-ChildItem -Path "$PWD\cloud_data\Apps" -Filter "Animate.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($exe) {
+            $a = $ws.CreateShortcut("$env:USERPROFILE\Desktop\Adobe Animate.lnk")
+            $a.TargetPath = $exe.FullName
+            $a.Save()
+          }
+
+      - name: Install Chrome Remote Desktop
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $msi = "$env:TEMP\crd.msi"
+          Invoke-WebRequest -Uri "https://dl.google.com/edgedl/chrome-remote-desktop/chromeremotedesktophost.msi" -OutFile $msi
+          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$msi`" /qn /norestart"
+
       - name: Run CRD session
         shell: pwsh
         env:
           CRD_CMD: ${{ inputs.crd_command }}
         run: |
-          $raw = [Environment]::GetEnvironmentVariable("CRD_CMD")
-          if ([string]::IsNullOrWhiteSpace($raw)) {
-            throw "Thieu inputs.crd_command"
-          }
-          $raw = $raw.Trim()
+          $raw = [Environment]::GetEnvironmentVariable("CRD_CMD").Trim()
           if ($raw.StartsWith("&")) { $raw = $raw.Substring(1).Trim() }
 
-          if ($raw -match '^(powershell|pwsh)(\.exe)?\b') {
-            $psPath = Join-Path $env:TEMP "run_crd.ps1"
-            [System.IO.File]::WriteAllText($psPath, $raw, [System.Text.Encoding]::UTF8)
-            & pwsh -NoProfile -ExecutionPolicy Bypass -File $psPath
-            if ($LASTEXITCODE -ne 0) { throw "PowerShell CRD exit code: $LASTEXITCODE" }
+          if ($raw -match '^(powershell|pwsh)') {
+            $ps = "$env:TEMP\crd.ps1"
+            Set-Content -Path $ps -Value $raw -Encoding UTF8
+            & pwsh -NoProfile -ExecutionPolicy Bypass -File $ps
+            if ($LASTEXITCODE -ne 0) { throw "CRD PowerShell loi: $LASTEXITCODE" }
           } else {
-            $batPath = Join-Path $env:TEMP "run_crd.cmd"
-            [System.IO.File]::WriteAllText($batPath, "@echo off`r`n" + $raw + "`r`n", [System.Text.Encoding]::ASCII)
-            $proc = Start-Process -FilePath "cmd.exe" -ArgumentList "/d /c `"$batPath`"" -Wait -PassThru -NoNewWindow
-            if ($proc.ExitCode -ne 0) {
-              throw "cmd exit code: $($proc.ExitCode)"
-            }
+            $bat = "$env:TEMP\crd.cmd"
+            Set-Content -Path $bat -Value $raw -Encoding ASCII
+            $p = Start-Process "cmd.exe" -ArgumentList "/d /c `"$bat`"" -Wait -PassThru -NoNewWindow
+            if ($p.ExitCode -ne 0) { throw "CRD CMD loi: $($p.ExitCode)" }
           }
 
-          Write-Host "Da kich hoat xong! Mo https://remotedesktop.google.com/access de vao may ao."
-          $s = 0
-          while ($s -lt 20400) {
-            Start-Sleep -Seconds 30
-            $s += 30
-          }
+          Write-Host "Thanh cong! Mo https://remotedesktop.google.com/access"
+          Start-Sleep -Seconds 20400
+
+      - name: Save cloud_data cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: cloud_data
+          key: cloud-data-${{ github.ref_name }}-${{ github.run_id }}
