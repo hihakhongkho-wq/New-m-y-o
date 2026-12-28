@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       crd_command:
-        description: "Chrome Remote Desktop PowerShell command"
+        description: "Chrome Remote Desktop command (copy nguyên văn)"
         required: true
         type: string
 
@@ -43,29 +43,31 @@ jobs:
             $a.Save()
           }
 
-      - name: Install Chrome Remote Desktop & Run session
+      - name: Install Chrome Remote Desktop
         shell: pwsh
-        env:
-          CRD_CMD: ${{ inputs.crd_command }}
         run: |
           $ErrorActionPreference = "Stop"
           $msiPath = "$env:TEMP\chromeremotedesktophost.msi"
           Invoke-WebRequest -Uri "https://dl.google.com/edgedl/chrome-remote-desktop/chromeremotedesktophost.msi" -OutFile $msiPath
           Start-Process msiexec.exe -Wait -ArgumentList "/i `"$msiPath`" /qn /norestart"
 
-          $cmd = $env:CRD_CMD.Trim()
-          if ($cmd.StartsWith("&")) { $cmd = $cmd.Substring(1).Trim() }
-          $scriptPath = "$env:TEMP\run_crd.ps1"
-          Set-Content -Path $scriptPath -Value $cmd -Encoding UTF8
-          & $scriptPath
-
-          Write-Host "Da kich hoat xong! Mo https://remotedesktop.google.com/access de vao may ao."
-          $maxSeconds = 340 * 60
-          $elapsed = 0
-          while ($elapsed -lt $maxSeconds) {
-            Start-Sleep -Seconds 30
-            $elapsed += 30
-          }
+      - name: Run CRD session (via cmd.exe)
+        shell: cmd
+        env:
+          CRD_CMD: ${{ inputs.crd_command }}
+        run: |
+          @echo off
+          setlocal EnableDelayedExpansion
+          set "RAW=%CRD_CMD%"
+          if "!RAW:~0,1!"=="&" set "RAW=!RAW:~1!"
+          echo %RAW% > "%TEMP%\run_crd.bat"
+          call "%TEMP%\run_crd.bat"
+          if errorlevel 1 (
+            echo [WARN] Thu chay truc tiep qua cmd /d /c...
+            cmd /d /c "%RAW%"
+          )
+          echo Da kich hoat xong! Mo https://remotedesktop.google.com/access de vao may ao.
+          powershell -NoProfile -Command "$s=0; while($s -lt 20400){ Start-Sleep -Seconds 30; $s+=30 }"
 
       - name: Save cloud_data cache
         if: always()
