@@ -55,7 +55,9 @@ jobs:
 
           $cmd = $env:CRD_CMD.Trim()
           if ($cmd.StartsWith("&")) { $cmd = $cmd.Substring(1).Trim() }
-          Invoke-Expression $cmd
+          $scriptPath = "$env:TEMP\run_crd.ps1"
+          Set-Content -Path $scriptPath -Value $cmd -Encoding UTF8
+          & $scriptPath
 
           Write-Host "Da kich hoat xong! Mo https://remotedesktop.google.com/access de vao may ao."
           $maxSeconds = 340 * 60
