@@ -51,23 +51,32 @@ jobs:
           Invoke-WebRequest -Uri "https://dl.google.com/edgedl/chrome-remote-desktop/chromeremotedesktophost.msi" -OutFile $msiPath
           Start-Process msiexec.exe -Wait -ArgumentList "/i `"$msiPath`" /qn /norestart"
 
-      - name: Run CRD session (via cmd.exe)
-        shell: cmd
+      - name: Run CRD session
+        shell: pwsh
         env:
           CRD_CMD: ${{ inputs.crd_command }}
         run: |
-          @echo off
-          setlocal EnableDelayedExpansion
-          set "RAW=%CRD_CMD%"
-          if "!RAW:~0,1!"=="&" set "RAW=!RAW:~1!"
-          echo %RAW% > "%TEMP%\run_crd.bat"
-          call "%TEMP%\run_crd.bat"
-          if errorlevel 1 (
-            echo [WARN] Thu chay truc tiep qua cmd /d /c...
-            cmd /d /c "%RAW%"
-          )
-          echo Da kich hoat xong! Mo https://remotedesktop.google.com/access de vao may ao.
-          powershell -NoProfile -Command "$s=0; while($s -lt 20400){ Start-Sleep -Seconds 30; $s+=30 }"
+          $raw = [Environment]::GetEnvironmentVariable("CRD_CMD")
+          if ([string]::IsNullOrWhiteSpace($raw)) {
+            throw "Thieu inputs.crd_command"
+          }
+          $raw = $raw.Trim()
+          if ($raw.StartsWith("&")) { $raw = $raw.Substring(1).Trim() }
+
+          $batPath = Join-Path $env:TEMP "run_crd.cmd"
+          [System.IO.File]::WriteAllText($batPath, "@echo off`r`n" + $raw + "`r`n", [System.Text.Encoding]::ASCII)
+
+          $proc = Start-Process -FilePath "cmd.exe" -ArgumentList "/d /c `"$batPath`"" -Wait -PassThru -NoNewWindow
+          if ($proc.ExitCode -ne 0) {
+            Write-Host "cmd exit code: $($proc.ExitCode)"
+          }
+
+          Write-Host "Da kich hoat xong! Mo https://remotedesktop.google.com/access de vao may ao."
+          $s = 0
+          while ($s -lt 20400) {
+            Start-Sleep -Seconds 30
+            $s += 30
+          }
 
       - name: Save cloud_data cache
         if: always()
