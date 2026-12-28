@@ -4,8 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       crd_command:
-        description: "Chrome Remote Desktop command"
+        description: "Chrome Remote Desktop command (Windows Cmd)"
         required: true
+        type: string
+      crd_pin:
+        description: "PIN it nhat 6 chu so"
+        required: true
+        default: "123456"
         type: string
 
 jobs:
@@ -55,21 +60,17 @@ jobs:
         shell: pwsh
         env:
           CRD_CMD: ${{ inputs.crd_command }}
+          CRD_PIN: ${{ inputs.crd_pin }}
         run: |
           $raw = [Environment]::GetEnvironmentVariable("CRD_CMD").Trim()
-          if ($raw.StartsWith("&")) { $raw = $raw.Substring(1).Trim() }
+          $pin = ([Environment]::GetEnvironmentVariable("CRD_PIN") -replace '\D','')
+          if ($pin.Length -lt 6) { throw "PIN phai co it nhat 6 chu so." }
+          if ($raw -notmatch '--pin=') { $raw = "$raw --pin=$pin" }
 
-          if ($raw -match '^(powershell|pwsh)') {
-            $ps = "$env:TEMP\crd.ps1"
-            Set-Content -Path $ps -Value $raw -Encoding UTF8
-            & pwsh -NoProfile -ExecutionPolicy Bypass -File $ps
-            if ($LASTEXITCODE -ne 0) { throw "CRD PowerShell loi: $LASTEXITCODE" }
-          } else {
-            $bat = "$env:TEMP\crd.cmd"
-            Set-Content -Path $bat -Value $raw -Encoding ASCII
-            $p = Start-Process "cmd.exe" -ArgumentList "/d /c `"$bat`"" -Wait -PassThru -NoNewWindow
-            if ($p.ExitCode -ne 0) { throw "CRD CMD loi: $($p.ExitCode)" }
-          }
+          $bat = "$env:TEMP\crd.cmd"
+          Set-Content -Path $bat -Value $raw -Encoding ASCII
+          $p = Start-Process "cmd.exe" -ArgumentList "/d /c `"$bat`"" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "CRD CMD loi: $($p.ExitCode)" }
 
           Write-Host "Thanh cong! Mo https://remotedesktop.google.com/access"
           Start-Sleep -Seconds 20400
