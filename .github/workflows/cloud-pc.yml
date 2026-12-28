@@ -27,7 +27,6 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "cloud_data\Apps", "cloud_data\Projects"
-          # Tải bộ cài từ GitHub Releases hoặc giải nén cấu hình lần đầu vào cloud_data\Apps
 
       - name: Create Desktop shortcuts
         shell: pwsh
@@ -37,12 +36,34 @@ jobs:
           $s.TargetPath = "$PWD\cloud_data"
           $s.Save()
 
-      - name: Run CRD session
+          $exe = Get-ChildItem -Path "$PWD\cloud_data\Apps" -Filter "Animate.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($exe) {
+            $a = $ws.CreateShortcut("$env:USERPROFILE\Desktop\Adobe Animate.lnk")
+            $a.TargetPath = $exe.FullName
+            $a.Save()
+          }
+
+      - name: Install Chrome Remote Desktop & Run session
         shell: pwsh
         env:
           CRD_CMD: ${{ inputs.crd_command }}
         run: |
-          # Dán/thực thi lệnh CRD của bạn tại đây (giữ nguyên cơ chế vòng lặp trước mốc hết giờ)
+          $ErrorActionPreference = "Stop"
+          $msiPath = "$env:TEMP\chromeremotedesktophost.msi"
+          Invoke-WebRequest -Uri "https://dl.google.com/edgedl/chrome-remote-desktop/chromeremotedesktophost.msi" -OutFile $msiPath
+          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$msiPath`" /qn /norestart"
+
+          $cmd = $env:CRD_CMD.Trim()
+          if ($cmd.StartsWith("&")) { $cmd = $cmd.Substring(1).Trim() }
+          Invoke-Expression $cmd
+
+          Write-Host "Da kich hoat xong! Mo https://remotedesktop.google.com/access de vao may ao."
+          $maxSeconds = 340 * 60
+          $elapsed = 0
+          while ($elapsed -lt $maxSeconds) {
+            Start-Sleep -Seconds 30
+            $elapsed += 30
+          }
 
       - name: Save cloud_data cache
         if: always()
