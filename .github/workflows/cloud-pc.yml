@@ -1,56 +1,3 @@
-name: Cloud PC
-
-on:
-  workflow_dispatch:
-    inputs:
-      crd_command:
-        description: "Chrome Remote Desktop command (copy nguyên văn)"
-        required: true
-        type: string
-
-jobs:
-  cloud-pc:
-    runs-on: windows-2025
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v4
-
-      - name: Restore cloud_data cache
-        id: cache-restore
-        uses: actions/cache/restore@v4
-        with:
-          path: cloud_data
-          key: cloud-data-${{ github.ref_name }}
-
-      - name: First-time setup (only if cache miss)
-        if: steps.cache-restore.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path "cloud_data\Apps", "cloud_data\Projects"
-
-      - name: Create Desktop shortcuts
-        shell: pwsh
-        run: |
-          $ws = New-Object -ComObject WScript.Shell
-          $s = $ws.CreateShortcut("$env:USERPROFILE\Desktop\cloud_data.lnk")
-          $s.TargetPath = "$PWD\cloud_data"
-          $s.Save()
-
-          $exe = Get-ChildItem -Path "$PWD\cloud_data\Apps" -Filter "Animate.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($exe) {
-            $a = $ws.CreateShortcut("$env:USERPROFILE\Desktop\Adobe Animate.lnk")
-            $a.TargetPath = $exe.FullName
-            $a.Save()
-          }
-
-      - name: Install Chrome Remote Desktop
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $msiPath = "$env:TEMP\chromeremotedesktophost.msi"
-          Invoke-WebRequest -Uri "https://dl.google.com/edgedl/chrome-remote-desktop/chromeremotedesktophost.msi" -OutFile $msiPath
-          Start-Process msiexec.exe -Wait -ArgumentList "/i `"$msiPath`" /qn /norestart"
-
       - name: Run CRD session
         shell: pwsh
         env:
@@ -63,12 +10,18 @@ jobs:
           $raw = $raw.Trim()
           if ($raw.StartsWith("&")) { $raw = $raw.Substring(1).Trim() }
 
-          $batPath = Join-Path $env:TEMP "run_crd.cmd"
-          [System.IO.File]::WriteAllText($batPath, "@echo off`r`n" + $raw + "`r`n", [System.Text.Encoding]::ASCII)
-
-          $proc = Start-Process -FilePath "cmd.exe" -ArgumentList "/d /c `"$batPath`"" -Wait -PassThru -NoNewWindow
-          if ($proc.ExitCode -ne 0) {
-            Write-Host "cmd exit code: $($proc.ExitCode)"
+          if ($raw -match '^(powershell|pwsh)(\.exe)?\b') {
+            $psPath = Join-Path $env:TEMP "run_crd.ps1"
+            [System.IO.File]::WriteAllText($psPath, $raw, [System.Text.Encoding]::UTF8)
+            & pwsh -NoProfile -ExecutionPolicy Bypass -File $psPath
+            if ($LASTEXITCODE -ne 0) { throw "PowerShell CRD exit code: $LASTEXITCODE" }
+          } else {
+            $batPath = Join-Path $env:TEMP "run_crd.cmd"
+            [System.IO.File]::WriteAllText($batPath, "@echo off`r`n" + $raw + "`r`n", [System.Text.Encoding]::ASCII)
+            $proc = Start-Process -FilePath "cmd.exe" -ArgumentList "/d /c `"$batPath`"" -Wait -PassThru -NoNewWindow
+            if ($proc.ExitCode -ne 0) {
+              throw "cmd exit code: $($proc.ExitCode)"
+            }
           }
 
           Write-Host "Da kich hoat xong! Mo https://remotedesktop.google.com/access de vao may ao."
@@ -77,10 +30,3 @@ jobs:
             Start-Sleep -Seconds 30
             $s += 30
           }
-
-      - name: Save cloud_data cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: cloud_data
-          key: cloud-data-${{ github.ref_name }}-${{ github.run_id }}
