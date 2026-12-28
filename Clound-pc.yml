@@ -1,0 +1,52 @@
+name: Cloud PC
+
+on:
+  workflow_dispatch:
+    inputs:
+      crd_command:
+        description: "Chrome Remote Desktop PowerShell command"
+        required: true
+        type: string
+
+jobs:
+  cloud-pc:
+    runs-on: windows-2025
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Restore cloud_data cache
+        id: cache-restore
+        uses: actions/cache/restore@v4
+        with:
+          path: cloud_data
+          key: cloud-data-${{ github.ref_name }}
+
+      - name: First-time setup (only if cache miss)
+        if: steps.cache-restore.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "cloud_data\Apps", "cloud_data\Projects"
+          # Tải bộ cài từ GitHub Releases hoặc giải nén cấu hình lần đầu vào cloud_data\Apps
+
+      - name: Create Desktop shortcuts
+        shell: pwsh
+        run: |
+          $ws = New-Object -ComObject WScript.Shell
+          $s = $ws.CreateShortcut("$env:USERPROFILE\Desktop\cloud_data.lnk")
+          $s.TargetPath = "$PWD\cloud_data"
+          $s.Save()
+
+      - name: Run CRD session
+        shell: pwsh
+        env:
+          CRD_CMD: ${{ inputs.crd_command }}
+        run: |
+          # Dán/thực thi lệnh CRD của bạn tại đây (giữ nguyên cơ chế vòng lặp trước mốc hết giờ)
+
+      - name: Save cloud_data cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: cloud_data
+          key: cloud-data-${{ github.ref_name }}-${{ github.run_id }}
