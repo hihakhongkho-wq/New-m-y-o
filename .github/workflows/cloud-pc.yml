@@ -25,34 +25,15 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: cloud_data
-          key: cloud-data-${{ github.ref_name }}-${{ github.run_id }}
+          key: cloud-vault-${{ github.ref_name }}-${{ github.run_number }}
           restore-keys: |
+            cloud-vault-${{ github.ref_name }}-
             cloud-data-${{ github.ref_name }}-
 
-      - name: Auto-setup Apps from GitHub Release
+      - name: Prepare Vault folders
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          New-Item -ItemType Directory -Force -Path "cloud_data\Apps", "cloud_data\Projects", "cloud_data\Backup" | Out-Null
-          $hasApps = Get-ChildItem -Path "cloud_data\Apps" -ErrorAction SilentlyContinue
-          if (-not $hasApps) {
-            if (Test-Path "cloud_data\Backup\apps.zip") {
-              Write-Host "Tim thay apps.zip trong cloud_data\Backup, dang giai nen..."
-              Expand-Archive -Path "cloud_data\Backup\apps.zip" -DestinationPath "cloud_data\Apps" -Force
-            } else {
-              Write-Host "Dang thu tai apps.zip tu GitHub Release v1.0..."
-              $ErrorActionPreference = "Continue"
-              gh release download v1.0 -p "apps.zip" -D "$env:TEMP" --clobber
-              if ($LASTEXITCODE -eq 0 -and (Test-Path "$env:TEMP\apps.zip")) {
-                Expand-Archive -Path "$env:TEMP\apps.zip" -DestinationPath "cloud_data\Apps" -Force
-                Remove-Item "$env:TEMP\apps.zip" -Force
-                Write-Host "Da giai nen xong ung dung!"
-              } else {
-                Write-Host "Chua co apps.zip, bo qua. Lan dau vao may hay luu app vao cloud_data\Apps."
-              }
-            }
-          }
+          New-Item -ItemType Directory -Force -Path "cloud_data\Vault", "cloud_data\Apps", "cloud_data\Projects" | Out-Null
 
       - name: Create Desktop shortcuts
         shell: pwsh
@@ -61,6 +42,10 @@ jobs:
           $s = $ws.CreateShortcut("$env:USERPROFILE\Desktop\cloud_data.lnk")
           $s.TargetPath = "$PWD\cloud_data"
           $s.Save()
+
+          $v = $ws.CreateShortcut("$env:USERPROFILE\Desktop\Vault_Luu_Lau.lnk")
+          $v.TargetPath = "$PWD\cloud_data\Vault"
+          $v.Save()
 
           $exe = Get-ChildItem -Path "$PWD\cloud_data\Apps" -Filter "Animate.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($exe) {
@@ -101,4 +86,4 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: cloud_data
-          key: cloud-data-${{ github.ref_name }}-${{ github.run_id }}
+          key: cloud-vault-${{ github.ref_name }}-${{ github.run_number }}
