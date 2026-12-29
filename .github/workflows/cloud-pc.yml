@@ -25,7 +25,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: cloud_data
-          key: cloud-data-${{ github.ref_name }}
+          key: cloud-data-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            cloud-data-${{ github.ref_name }}-
 
       - name: First-time setup
         if: steps.cache-restore.outputs.cache-hit != 'true'
