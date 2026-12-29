@@ -29,11 +29,24 @@ jobs:
           restore-keys: |
             cloud-data-${{ github.ref_name }}-
 
-      - name: First-time setup
-        if: steps.cache-restore.outputs.cache-hit != 'true'
+      - name: Auto-setup Apps from GitHub Release
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          New-Item -ItemType Directory -Force -Path "cloud_data\Apps", "cloud_data\Projects"
+          New-Item -ItemType Directory -Force -Path "cloud_data\Apps", "cloud_data\Projects" | Out-Null
+          $hasApps = Get-ChildItem -Path "cloud_data\Apps" -ErrorAction SilentlyContinue
+          if (-not $hasApps) {
+            Write-Host "Dang tu dong tai apps.zip tu GitHub Release v1.0..."
+            gh release download v1.0 -p "apps.zip" -D "$env:TEMP" --clobber
+            if (Test-Path "$env:TEMP\apps.zip") {
+              Expand-Archive -Path "$env:TEMP\apps.zip" -DestinationPath "cloud_data\Apps" -Force
+              Remove-Item "$env:TEMP\apps.zip" -Force
+              Write-Host "Da giai nen xong ung dung!"
+            } else {
+              Write-Host "Chua tim thay apps.zip o Release v1.0, bo qua."
+            }
+          }
 
       - name: Create Desktop shortcuts
         shell: pwsh
